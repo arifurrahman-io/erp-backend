@@ -21,6 +21,7 @@ const productSchema = new mongoose.Schema(
       required: true,
       default: 0,
     },
+    isActive: { type: Boolean, default: true, index: true },
     costPrice: { type: Number, required: true, default: 0 },
     sellingPrice: { type: Number, required: true, default: 0 },
     supplier: {

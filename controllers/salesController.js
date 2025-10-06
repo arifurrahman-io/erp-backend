@@ -92,15 +92,21 @@ exports.getAllSales = async (req, res) => {
 };
 
 /**
- * @desc    Create a new sale
+ * @desc    Create a new sale (with transaction)
  */
 exports.createSale = async (req, res) => {
   const { customer: customerId, products, amountPaid } = req.body;
+
+  // Start a session for the transaction
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
   try {
-    const customer = await Customer.findById(customerId);
+    const customer = await Customer.findById(customerId).session(session);
     if (!customer) {
-      return res.status(404).json({ message: "Customer not found" });
+      throw new Error("Customer not found");
     }
+
     const previousBalance = customer.balance;
     const totalAmount = products.reduce(
       (acc, item) => acc + item.priceAtSale * item.quantity,
@@ -108,26 +114,50 @@ exports.createSale = async (req, res) => {
     );
     const currentInvoiceDue = totalAmount - amountPaid;
 
-    const sale = await Sale.create({
-      customer: customerId,
-      products,
-      totalAmount,
-      amountPaid,
-      previousBalance: previousBalance,
-    });
+    // Create the sale within the transaction
+    const saleArray = await Sale.create(
+      [
+        {
+          customer: customerId,
+          products,
+          totalAmount,
+          amountPaid,
+          previousBalance: previousBalance,
+        },
+      ],
+      { session }
+    );
+    const sale = saleArray[0];
 
+    // Update customer's balance within the transaction
     customer.balance -= currentInvoiceDue;
-    await customer.save();
+    await customer.save({ session });
 
+    // Update product stock within the transaction
     for (const item of products) {
-      await Product.findByIdAndUpdate(item.product, {
-        $inc: { quantity: -item.quantity },
-      });
+      const product = await Product.findById(item.product).session(session);
+      if (!product || product.quantity < item.quantity) {
+        throw new Error(
+          `Not enough stock for product: ${product?.name || "Unknown"}`
+        );
+      }
+      product.quantity -= item.quantity;
+      await product.save({ session });
     }
+
+    // If all operations succeed, commit the transaction
+    await session.commitTransaction();
     res.status(201).json({ success: true, data: sale });
   } catch (error) {
+    // If any operation fails, abort the transaction
+    await session.abortTransaction();
     console.error("Error creating sale:", error);
-    res.status(500).json({ success: false, message: "Server Error" });
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server Error" });
+  } finally {
+    // End the session
+    session.endSession();
   }
 };
 
@@ -178,30 +208,50 @@ exports.updateSale = async (req, res) => {
 };
 
 /**
- * @desc    Delete a sale
+ * @desc    Delete a sale (with transaction)
  */
 exports.deleteSale = async (req, res) => {
-  try {
-    const sale = await Sale.findById(req.params.id);
-    if (!sale) {
-      return res.status(404).json({ message: "Sale not found" });
-    }
-    const dueFromThisSale = sale.totalAmount - sale.amountPaid;
-    await Customer.findByIdAndUpdate(sale.customer, {
-      $inc: { balance: dueFromThisSale },
-    });
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
-    for (const item of sale.products) {
-      await Product.findByIdAndUpdate(item.product, {
-        $inc: { quantity: item.quantity },
-      });
+  try {
+    const sale = await Sale.findById(req.params.id).session(session);
+    if (!sale) {
+      throw new Error("Sale not found");
     }
-    await sale.deleteOne();
-    res
-      .status(200)
-      .json({ success: true, message: "Sale deleted and inventory restored." });
+
+    // Revert customer balance
+    const dueFromThisSale = sale.totalAmount - sale.amountPaid;
+    await Customer.findByIdAndUpdate(
+      sale.customer,
+      { $inc: { balance: dueFromThisSale } },
+      { session }
+    );
+
+    // Add stock back to products
+    for (const item of sale.products) {
+      await Product.findByIdAndUpdate(
+        item.product,
+        { $inc: { quantity: item.quantity } },
+        { session }
+      );
+    }
+
+    // Delete the sale
+    await sale.deleteOne({ session });
+
+    await session.commitTransaction();
+    res.status(200).json({
+      success: true,
+      message: "Sale deleted and inventory/balance restored.",
+    });
   } catch (error) {
+    await session.abortTransaction();
     console.error("Error deleting sale:", error);
-    res.status(500).json({ message: "Server Error" });
+    res
+      .status(500)
+      .json({ success: false, message: error.message || "Server Error" });
+  } finally {
+    session.endSession();
   }
 };

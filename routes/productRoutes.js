@@ -8,6 +8,7 @@ const {
   createProduct,
   updateProduct,
   deleteProduct,
+  getStockReport,
 } = require("../controllers/productController");
 
 // All routes defined below this line will be protected and require a valid login token.
@@ -22,5 +23,7 @@ router
   .get(getProductById)
   .put(updateProduct)
   .delete(admin, deleteProduct); // Only an admin can delete a product
+
+router.route("/report/stock").get(protect, getStockReport);
 
 module.exports = router;
