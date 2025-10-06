@@ -1,60 +1,80 @@
 const Product = require("../models/productModel");
 
-// নতুন প্রোডাক্ট তৈরি
+// @desc    Get all products
+exports.getAllProducts = async (req, res) => {
+  try {
+    const products = await Product.find({});
+    res.status(200).json({ success: true, data: products });
+  } catch (error) {
+    console.error("Error fetching products:", error);
+    res.status(500).json({ success: false, message: "Server Error" });
+  }
+};
+
+// --- ADD THIS NEW FUNCTION ---
+// @desc    Get a single product by ID
+// @route   GET /api/products/:id
+exports.getProductById = async (req, res) => {
+  try {
+    const product = await Product.findById(req.params.id);
+
+    if (product) {
+      res.status(200).json({ success: true, data: product });
+    } else {
+      res.status(404).json({ success: false, message: "Product not found" });
+    }
+  } catch (error) {
+    console.error("Error fetching product by ID:", error);
+    res.status(500).json({ success: false, message: "Server Error" });
+  }
+};
+
+// @desc    Create a product
 exports.createProduct = async (req, res) => {
   try {
     const product = await Product.create(req.body);
     res.status(201).json({ success: true, data: product });
   } catch (error) {
-    res.status(400).json({ success: false, message: error.message });
+    console.error("Error creating product:", error);
+    res.status(500).json({ success: false, message: "Server Error" });
   }
 };
 
-// সব প্রোডাক্ট দেখুন
-exports.getAllProducts = async (req, res) => {
+// @desc    Update a product by ID
+exports.updateProduct = async (req, res) => {
   try {
-    const products = await Product.find({});
-    res
-      .status(200)
-      .json({ success: true, count: products.length, data: products });
-  } catch (error) {
-    res.status(500).json({ success: false, message: "সার্ভার এরর" });
-  }
-};
+    const product = await Product.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
 
-// স্টক আপডেট করুন
-exports.updateProductStock = async (req, res) => {
-  try {
-    const { quantity } = req.body;
-    const product = await Product.findByIdAndUpdate(
-      req.params.id,
-      { quantity },
-      { new: true, runValidators: true }
-    );
     if (!product) {
       return res
         .status(404)
-        .json({ success: false, message: "প্রোডাক্ট খুঁজে পাওয়া যায়নি" });
+        .json({ success: false, message: "Product not found" });
     }
     res.status(200).json({ success: true, data: product });
   } catch (error) {
-    res.status(400).json({ success: false, message: error.message });
+    console.error("Error updating product:", error);
+    res.status(500).json({ success: false, message: "Server Error" });
   }
 };
 
-// প্রোডাক্ট ডিলিট করুন
+// @desc    Delete a product by ID
 exports.deleteProduct = async (req, res) => {
   try {
     const product = await Product.findByIdAndDelete(req.params.id);
+
     if (!product) {
       return res
         .status(404)
-        .json({ success: false, message: "প্রোডাক্ট খুঁজে পাওয়া যায়নি" });
+        .json({ success: false, message: "Product not found" });
     }
     res
       .status(200)
-      .json({ success: true, message: "প্রোডাক্ট সফলভাবে ডিলিট করা হয়েছে" });
+      .json({ success: true, message: "Product deleted successfully" });
   } catch (error) {
-    res.status(500).json({ success: false, message: "সার্ভার এরর" });
+    console.error("Error deleting product:", error);
+    res.status(500).json({ success: false, message: "Server Error" });
   }
 };

@@ -2,16 +2,17 @@ const Sale = require("../models/saleModel");
 const Customer = require("../models/customerModel");
 const Product = require("../models/productModel");
 
-// @desc    Get dashboard analytics summary
-// @route   GET /api/analytics/summary
-// @access  Private/Admin
+/**
+ * @desc    Get dashboard analytics summary
+ * @route   GET /api/analytics/summary
+ * @access  Private
+ */
 exports.getDashboardSummary = async (req, res) => {
   try {
     // 1. Calculate Total Revenue and Total Profit
     const salesData = await Sale.aggregate([
       {
         $lookup: {
-          // Join with products collection to get costPrice
           from: "products",
           localField: "products.product",
           foreignField: "_id",
@@ -20,8 +21,7 @@ exports.getDashboardSummary = async (req, res) => {
       },
       {
         $project: {
-          totalAmount: 1, // This is the selling price total
-          // Calculate the total cost for this sale
+          totalAmount: 1, // This is the total from selling prices
           totalCost: {
             $sum: {
               $map: {
@@ -80,7 +80,7 @@ exports.getDashboardSummary = async (req, res) => {
           totalSales: { $sum: "$totalAmount" },
         },
       },
-      { $sort: { "_id.year": 1, "_id.month": 1 } },
+      { $sort: { "_id.year": -1, "_id.month": -1 } }, // Sort newest first
       { $limit: 6 },
       {
         $project: {
@@ -118,7 +118,7 @@ exports.getDashboardSummary = async (req, res) => {
       totalProfit,
       totalCustomers,
       totalProducts,
-      salesOverTime,
+      salesOverTime: salesOverTime.reverse(), // Reverse to show chronologically (oldest to newest)
     });
   } catch (error) {
     console.error("Error fetching dashboard summary:", error);

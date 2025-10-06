@@ -16,12 +16,14 @@ app.use(cors());
 app.use(express.json());
 
 // API রুট
+const authRoutes = require("./routes/authRoutes");
 const productRoutes = require("./routes/productRoutes");
 const analyticsRoutes = require("./routes/analyticsRoutes");
 const customerRoutes = require("./routes/customerRoutes");
 const salesRoutes = require("./routes/salesRoutes");
 const paymentsRoutes = require("./routes/paymentsRoutes");
 
+app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/customers", customerRoutes);

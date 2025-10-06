@@ -1,14 +1,26 @@
 const express = require("express");
+const router = express.Router();
+const { protect, admin } = require("../middleware/authMiddleware"); // Import both protect and admin middleware
+
 const {
-  createProduct,
   getAllProducts,
-  updateProductStock,
+  getProductById, // It's good practice to have a route to get a single product
+  createProduct,
+  updateProduct,
   deleteProduct,
 } = require("../controllers/productController");
 
-const router = express.Router();
+// All routes defined below this line will be protected and require a valid login token.
+router.use(protect);
 
-router.route("/").post(createProduct).get(getAllProducts);
-router.route("/:id").put(updateProductStock).delete(deleteProduct);
+// Routes for getting all products and creating a new one
+router.route("/").get(getAllProducts).post(createProduct);
+
+// Routes for a single product by its ID
+router
+  .route("/:id")
+  .get(getProductById)
+  .put(updateProduct)
+  .delete(admin, deleteProduct); // Only an admin can delete a product
 
 module.exports = router;
